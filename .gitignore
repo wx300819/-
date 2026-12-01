@@ -1,0 +1,36 @@
+# 依赖与构建产物
+node_modules/
+dist/
+dist-demo/
+build/
+coverage/
+*.tsbuildinfo
+
+# 环境变量（只提交 .env.example）
+.env
+.env.*
+!.env.example
+!.env.demo
+
+# 编辑器 / 系统
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志与临时文件
+*.log
+npm-debug.log*
+pnpm-debug.log*
+logs/
+tmp/
+.tmp/
+
+# 本地上传的图片（开发期若用本地磁盘兜底）
+uploads/
+
+# 证书（绝不提交）
+deploy/certs/*.pem
+deploy/certs/*.key
+deploy/certs/*.crt

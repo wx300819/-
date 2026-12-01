@@ -1,0 +1,32 @@
+{
+  "name": "csu-cat-map",
+  "version": "0.2.0",
+  "private": true,
+  "description": "中南大学流浪猫地图 —— 多人协作的校园流浪猫档案地图",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "postinstall": "pnpm build:shared",
+    "build:shared": "pnpm --filter @catmap/shared build",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @catmap/api --filter @catmap/web dev",
+    "dev:api": "pnpm --filter @catmap/api dev",
+    "dev:web": "pnpm --filter @catmap/web dev",
+    "build": "pnpm build:shared && pnpm --filter @catmap/api build && pnpm --filter @catmap/web build",
+    "build:demo": "pnpm build:shared && pnpm --filter @catmap/web build:demo",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm --filter @catmap/shared test && pnpm --filter @catmap/api test",
+    "db:migrate": "pnpm --filter @catmap/api db:migrate",
+    "db:deploy": "pnpm --filter @catmap/api db:deploy",
+    "db:seed": "pnpm --filter @catmap/api db:seed",
+    "db:seed:demo": "pnpm --filter @catmap/api db:seed:demo",
+    "db:studio": "pnpm --filter @catmap/api db:studio",
+    "campus:calibrate": "pnpm --filter @catmap/api campus:calibrate",
+    "infra:up": "docker compose -f docker-compose.dev.yml up -d",
+    "infra:down": "docker compose -f docker-compose.dev.yml down",
+    "infra:logs": "docker compose -f docker-compose.dev.yml logs -f"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

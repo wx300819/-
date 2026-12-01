@@ -1,0 +1,208 @@
+/* ---------------------------------------------------------------- 设计变量
+ * 移动端优先：所有尺寸按"单手可及"设计，字号 ≥ 14px，点击区 ≥ 44px。
+ */
+:root {
+  --c-primary: #f97316;
+  --c-primary-dark: #ea580c;
+  --c-primary-soft: rgba(249, 115, 22, 0.13);
+  --c-bg: #f7f5f2;
+  --c-surface: #ffffff;
+  --c-text: #1f2937;
+  --c-text-2: #374151;
+  --c-text-muted: #6b7280;
+  --c-border: #e5e1da;
+  --c-danger: #dc2626;
+  --c-success: #16a34a;
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --shadow-card: 0 6px 20px rgba(31, 41, 55, 0.07);
+  --tabbar-h: 58px;
+  --page-pad: 16px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Helvetica Neue', Arial, sans-serif;
+  background: var(--c-bg);
+  color: var(--c-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+a {
+  color: var(--c-primary-dark);
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* ---------------------------------------------------------------- 通用组件类 */
+
+.page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: var(--page-pad);
+  gap: 16px;
+}
+
+.card {
+  background: var(--c-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 18px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.06s ease, opacity 0.15s ease, background-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn--primary {
+  background: var(--c-primary);
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--c-primary-dark);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--c-text-2);
+  border: 1px solid var(--c-border);
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.btn--danger {
+  background: #fff;
+  color: var(--c-danger);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+
+.text-muted {
+  color: var(--c-text-muted);
+  font-size: 13px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--c-primary-soft);
+  color: var(--c-primary-dark);
+}
+
+/* ---------------------------------------------------------------------------
+ * 高德地图标记（marker 的 DOM 由高德挂在地图容器里，不在组件作用域内，
+ * 所以样式必须写成全局的）
+ * ------------------------------------------------------------------------- */
+.cat-marker {
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 50% 4px;
+  background: var(--marker-color, #16a34a);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-4px) rotate(-45deg);
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+  cursor: pointer;
+}
+
+.cat-marker__emoji {
+  transform: rotate(45deg);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.cat-marker.is-selected {
+  transform: translateY(-6px) rotate(-45deg) scale(1.18);
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.35), 0 4px 12px rgba(15, 23, 42, 0.35);
+  z-index: 30;
+}
+
+/* 选点页的图钉：由高德 Marker 的 content 注入，所以必须写在全局样式里（scoped 不会命中） */
+.pick-pin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50% 50% 50% 4px;
+  background: #f97316;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+  transform: rotate(-45deg);
+}
+.pick-pin::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* 高德默认的版权/logo 不要压住我们的提示条 */
+.amap-logo,
+.amap-copyright {
+  opacity: 0.75;
+}

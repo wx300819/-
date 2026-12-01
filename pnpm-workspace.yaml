@@ -1,0 +1,14 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# pnpm 10+ 默认不执行依赖的安装脚本（供应链安全），这里显式放行必须编译/下载二进制的包：
+# - esbuild：tsx / vite 的底层打包器，必须跑 postinstall 放置平台二进制
+# - prisma / @prisma/*：必须跑 postinstall 生成 client 与下载引擎
+# - vue-demi：pinia 依赖它，postinstall 会按 Vue 版本切换入口文件
+allowBuilds:
+  esbuild: true
+  prisma: true
+  '@prisma/client': true
+  '@prisma/engines': true
+  vue-demi: true

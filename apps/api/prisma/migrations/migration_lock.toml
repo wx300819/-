@@ -1,0 +1,2 @@
+# 由 Prisma 维护；固定迁移提供者，避免多人协作时误改成别的数据库
+provider = "postgresql"

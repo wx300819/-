@@ -1,0 +1,550 @@
+// Prisma schema —— 中南大学流浪猫地图
+//
+// 约定：
+//  1) 表名统一 snake_case（@@map），字段名保持 camelCase（Prisma 默认，迁移 SQL 会加引号）；
+//  2) 坐标用 Decimal(9,6) 存 GCJ-02（高德坐标系），PostGIS 的 geom 是数据库生成列，
+//     由迁移 SQL 里的 ADD COLUMN ... GENERATED ALWAYS AS 创建，schema 里以 Unsupported 占位，
+//     保证 prisma migrate 不会把它当成"多余列"删掉；
+//  3) 严禁 `prisma db push`：它不理解生成列与部分索引，会把我们手写的 PostGIS 结构推平，只用 migrate。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- 枚举
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+  DELETED
+}
+
+enum LocationPrivacy {
+  DEFAULT
+  FUZZY_ALWAYS
+}
+
+enum CampusCode {
+  MAIN
+  LUNAN
+  XIAOXIANG
+  TIANXIN
+  KAIFU
+  XINGLIN
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum CoatColor {
+  ORANGE
+  TABBY
+  TORTOISESHELL
+  COW
+  BLACK
+  WHITE
+  CALICO
+  GRAY
+  OTHER
+}
+
+enum HealthStatus {
+  HEALTHY
+  INJURED
+  ILL
+  UNDER_TREATMENT
+  UNKNOWN
+}
+
+enum CatStatus {
+  NORMAL
+  NEUTERED
+  NEEDS_RESCUE
+  HOSPITALIZED
+  MISSING
+  DECEASED
+}
+
+enum Temperament {
+  FRIENDLY
+  WARY
+  AGGRESSIVE
+  UNKNOWN
+}
+
+enum SightingKind {
+  OBSERVATION
+  CHECKIN
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+}
+
+enum MediaStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+enum MediaPurpose {
+  AVATAR
+  CAT
+  SIGHTING
+}
+
+enum CommentStatus {
+  ACTIVE
+  HIDDEN
+  DELETED
+}
+
+enum ReportTargetType {
+  CAT
+  SIGHTING
+  COMMENT
+  USER
+}
+
+enum ReportReason {
+  WRONG_INFO
+  DUPLICATE
+  ABUSIVE
+  PRIVACY
+  SPAM
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+enum NotificationType {
+  CAT_UPDATED
+  COMMENT_REPLIED
+  CAT_APPROVED
+  CAT_REJECTED
+  SIGHTING_APPROVED
+  SIGHTING_REJECTED
+  CAT_MERGED
+  SYSTEM
+}
+
+// ---------------------------------------------------------------- 用户
+
+model User {
+  id             String          @id @default(uuid()) @db.Uuid
+  /// 归一化后的登录标识（手机号去空格横线、邮箱转小写），全站唯一
+  identifier     String          @unique @db.VarChar(160)
+  email          String?         @unique @db.VarChar(160)
+  phone          String?         @unique @db.VarChar(20)
+  passwordHash   String          @db.VarChar(100)
+  displayName    String          @db.VarChar(32)
+  avatarUrl      String?         @db.VarChar(500)
+  role           Role            @default(USER)
+  status         UserStatus      @default(ACTIVE)
+
+  /// 学号：只存不展示，用于人工核验后打"已认证"徽章
+  studentNo         String?  @unique @db.VarChar(20)
+  studentNoVerified Boolean  @default(false)
+  enrollYear        Int?
+
+  defaultLocationPrivacy LocationPrivacy @default(DEFAULT)
+  banReason              String?         @db.VarChar(200)
+  bannedUntil            DateTime?
+  lastLoginAt            DateTime?
+  unreadNotificationCount Int            @default(0)
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  refreshTokens    RefreshToken[]
+  cats             Cat[]         @relation("CatCreatedBy")
+  sightings        Sighting[]
+  likes            CatLike[]
+  follows          CatFollow[]
+  comments         Comment[]
+  reports          Report[]      @relation("ReportReporter")
+  handledReports   Report[]      @relation("ReportHandler")
+  notifications    Notification[]
+  auditLogs        AuditLog[]    @relation("AuditActor")
+  media            Media[]
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String @db.Uuid
+  /// 只存 sha256，库被拖走也无法直接冒用
+  tokenHash String @unique @db.VarChar(64)
+  /// 轮换家族 id：同一登录会话的所有代 token 共享，用于"检测到重放就整族吊销"
+  family    String @db.Uuid
+  userAgent String? @db.VarChar(300)
+  ip        String? @db.VarChar(45)
+
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([family])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+/// 验证码表：R2 不启用（注册免验证码，D3），结构与接口先预留
+model VerificationCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  identifier String    @db.VarChar(160)
+  /// REGISTER / LOGIN / RESET_PASSWORD
+  purpose    String    @db.VarChar(32)
+  codeHash   String    @db.VarChar(64)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([identifier, purpose, createdAt])
+  @@map("verification_codes")
+}
+
+// ---------------------------------------------------------------- 校区
+
+model Campus {
+  id      String     @id @default(uuid()) @db.Uuid
+  code    CampusCode @unique
+  name    String     @db.VarChar(64)
+  shortName String   @db.VarChar(32)
+  district  String?  @db.VarChar(32)
+
+  centerLat Decimal @db.Decimal(9, 6)
+  centerLng Decimal @db.Decimal(9, 6)
+  defaultZoom Int  @default(16)
+  sortOrder   Int  @default(0)
+  /// 中心坐标是否已人工校准；false 时前端显示"定位可能不准"
+  isVerified  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cats Cat[]
+
+  @@map("campuses")
+}
+
+// ---------------------------------------------------------------- 猫档案 / 观测
+
+model Cat {
+  id          String   @id @default(uuid()) @db.Uuid
+  campusId    String   @db.Uuid
+  createdById String   @db.Uuid
+
+  name        String?  @db.VarChar(40)
+  description String?  @db.VarChar(500)
+
+  sex       Sex        @default(UNKNOWN)
+  coatColor CoatColor  @default(OTHER)
+  health    HealthStatus @default(UNKNOWN)
+  temperament Temperament @default(UNKNOWN)
+
+  neutered  Boolean @default(false)
+  earTip    Boolean @default(false)
+  isMissing Boolean @default(false)
+  isDeceased Boolean @default(false)
+
+  /// 常出没时间，自由文本，如"傍晚 18:00 后"
+  activeTime String? @db.VarChar(64)
+  /// 是否亲人（TEMPERAMENT 之外的细分标签，v1 只做展示）
+  locationPrivacy LocationPrivacy @default(DEFAULT)
+
+  /// 档案主点 = 最近一次观测的位置（GCJ-02）
+  lat Decimal @db.Decimal(9, 6)
+  lng Decimal @db.Decimal(9, 6)
+  /// 访客可见的模糊点：由 catId 派生，只在建档/移动主点时重算一次
+  fuzzyLat Decimal @db.Decimal(9, 6)
+  fuzzyLng Decimal @db.Decimal(9, 6)
+
+  /// 数据库生成列（迁移 SQL 创建），用于附近查询与聚合
+  geom Unsupported("geometry(Point,4326)")?
+
+  status        CatStatus    @default(NORMAL)
+  reviewStatus  ReviewStatus @default(PENDING)
+  /// 最近一次审核的处理说明（驳回/下架的理由），通过时清空；作者可见
+  reviewNote    String?      @db.VarChar(300)
+
+  likeCount     Int @default(0)
+  followCount   Int @default(0)
+  commentCount  Int @default(0)
+  sightingCount Int @default(0)
+
+  lastSeenAt DateTime @default(now())
+
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campus    Campus     @relation(fields: [campusId], references: [id])
+  createdBy User       @relation("CatCreatedBy", fields: [createdById], references: [id])
+  sightings Sighting[]
+  likes     CatLike[]
+  follows   CatFollow[]
+  comments  Comment[]
+
+  @@index([campusId, status, reviewStatus])
+  @@index([reviewStatus, lastSeenAt])
+  @@index([createdById, createdAt])
+  @@index([lastSeenAt])
+  @@map("cats")
+}
+
+model Sighting {
+  id     String @id @default(uuid()) @db.Uuid
+  catId  String @db.Uuid
+  userId String @db.Uuid
+
+  kind SightingKind @default(OBSERVATION)
+  note String?      @db.VarChar(500)
+
+  /// 观测时间（用户可改，默认 now）
+  sightedAt DateTime
+
+  /// CHECKIN 类型没有坐标；OBSERVATION 必填
+  lat Decimal? @db.Decimal(9, 6)
+  lng Decimal? @db.Decimal(9, 6)
+  geom Unsupported("geometry(Point,4326)")?
+
+  /// 本次观测观察到的状态（可选），用于给猫档案追加结构化事实
+  observedHealth    HealthStatus?
+  observedNeutered  Boolean?
+  observedEarTip    Boolean?
+
+  /// 打卡去重用的日期（CHECKIN 时 = sightedAt 的日期；其他类型为空）
+  checkinDate DateTime? @db.Date
+
+  reviewStatus ReviewStatus @default(PENDING)
+  /// 最近一次审核的处理说明（驳回/下架的理由），通过时清空
+  reviewNote   String?      @db.VarChar(300)
+  likeCount    Int          @default(0)
+  commentCount Int          @default(0)
+
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cat      Cat            @relation(fields: [catId], references: [id])
+  user     User           @relation(fields: [userId], references: [id])
+  media    SightingMedia[]
+  comments Comment[]      @relation("SightingComments")
+
+  @@index([catId, sightedAt])
+  @@index([catId, reviewStatus])
+  @@index([userId, createdAt])
+  @@index([reviewStatus, createdAt])
+  @@map("sightings")
+}
+
+model SightingMedia {
+  id         String @id @default(uuid()) @db.Uuid
+  sightingId String @db.Uuid
+  mediaId    String @db.Uuid
+  sortOrder  Int    @default(0)
+
+  sighting Sighting @relation(fields: [sightingId], references: [id], onDelete: Cascade)
+  media    Media    @relation(fields: [mediaId], references: [id])
+
+  @@unique([sightingId, mediaId])
+  @@index([mediaId])
+  @@map("sighting_media")
+}
+
+model Media {
+  id        String @id @default(uuid()) @db.Uuid
+  ownerId   String @db.Uuid
+  purpose   MediaPurpose @default(SIGHTING)
+  status    MediaStatus  @default(PENDING)
+
+  storageKey String  @unique @db.VarChar(300)
+  url        String  @db.VarChar(500)
+  thumbUrl   String? @db.VarChar(500)
+  width      Int?
+  height     Int?
+  sizeBytes  Int?
+  mimeType   String  @db.VarChar(64)
+  /// 原图 sha256，用于去重与排查
+  sha256     String  @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner     User           @relation(fields: [ownerId], references: [id])
+  sightings SightingMedia[]
+
+  @@index([ownerId, createdAt])
+  @@index([sha256])
+  @@map("media")
+}
+
+// ---------------------------------------------------------------- 互动
+
+model CatLike {
+  id     String @id @default(uuid()) @db.Uuid
+  catId  String @db.Uuid
+  userId String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  cat  Cat  @relation(fields: [catId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([catId, userId])
+  @@index([userId, createdAt])
+  @@map("cat_likes")
+}
+
+model CatFollow {
+  id     String @id @default(uuid()) @db.Uuid
+  catId  String @db.Uuid
+  userId String @db.Uuid
+
+  lastNotifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  cat  Cat  @relation(fields: [catId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([catId, userId])
+  @@index([userId, createdAt])
+  @@map("cat_follows")
+}
+
+model Comment {
+  id       String @id @default(uuid()) @db.Uuid
+  authorId String @db.Uuid
+
+  /// 只能挂在猫档案或观测上（迁移里有 CHECK 约束保证二选一）
+  catId      String? @db.Uuid
+  sightingId String? @db.Uuid
+  parentId   String? @db.Uuid
+
+  content   String        @db.VarChar(500)
+  status    CommentStatus @default(ACTIVE)
+  likeCount Int           @default(0)
+  deletedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  author   User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  cat      Cat?      @relation(fields: [catId], references: [id], onDelete: Cascade)
+  sighting Sighting? @relation("SightingComments", fields: [sightingId], references: [id], onDelete: Cascade)
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies  Comment[] @relation("CommentReplies")
+
+  @@index([catId, createdAt])
+  @@index([sightingId, createdAt])
+  @@map("comments")
+}
+
+model Report {
+  id         String           @id @default(uuid()) @db.Uuid
+  reporterId String           @db.Uuid
+  targetType ReportTargetType
+  targetId   String           @db.Uuid
+  reason     ReportReason
+  detail     String?          @db.VarChar(500)
+  status     ReportStatus     @default(PENDING)
+
+  handledById    String?   @db.Uuid
+  handledAt      DateTime?
+  resolutionNote String?   @db.VarChar(300)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reporter User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  handler  User? @relation("ReportHandler", fields: [handledById], references: [id])
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+// ---------------------------------------------------------------- 分享 / 通知 / 审计
+
+model ShortLink {
+  id    String @id @default(uuid()) @db.Uuid
+  code  String @unique @db.VarChar(12)
+  /// 站内路径，如 /cat/xxx 或 /map?lat=..&lng=..&z=16
+  targetPath String  @db.VarChar(500)
+  title      String? @db.VarChar(120)
+
+  createdById String? @db.Uuid
+  visitCount  Int     @default(0)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([targetPath])
+  @@map("short_links")
+}
+
+model Notification {
+  id     String           @id @default(uuid()) @db.Uuid
+  userId String           @db.Uuid
+  type   NotificationType
+
+  title    String  @db.VarChar(120)
+  body     String? @db.VarChar(300)
+  linkPath String? @db.VarChar(300)
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id      String  @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+  action  String  @db.VarChar(64)
+
+  targetType String? @db.VarChar(32)
+  targetId   String? @db.Uuid
+  metadata   Json?
+  ip         String? @db.VarChar(45)
+
+  createdAt DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,18 @@
+-- 0003：互动功能（评论 / 举报）用到的枚举对齐
+--
+-- 背景：设计文档 §3.2 定义的是 CommentStatus(ACTIVE/HIDDEN/DELETED)、
+-- ReportReason(WRONG_INFO/DUPLICATE/ABUSIVE/PRIVACY/SPAM/OTHER)、
+-- ReportStatus(PENDING/RESOLVED/DISMISSED)，而 0001 建库时写成了
+-- VISIBLE/HIDDEN、INAPPROPRIATE、REJECTED。这里以文档为准修正。
+--
+-- 为什么用 RENAME VALUE 而不是重建类型：PostgreSQL 没有 "DROP ENUM VALUE"，
+-- 重建类型需要先改掉所有引用列，风险远大于改名；而这三个值当前都还没有
+-- 业务代码依赖，改名是零成本的。
+
+ALTER TYPE "CommentStatus" RENAME VALUE 'VISIBLE' TO 'ACTIVE';
+ALTER TYPE "CommentStatus" ADD VALUE IF NOT EXISTS 'DELETED';
+
+ALTER TYPE "ReportReason" RENAME VALUE 'INAPPROPRIATE' TO 'ABUSIVE';
+ALTER TYPE "ReportReason" ADD VALUE IF NOT EXISTS 'DUPLICATE';
+
+ALTER TYPE "ReportStatus" RENAME VALUE 'REJECTED' TO 'DISMISSED';
