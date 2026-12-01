@@ -30,7 +30,7 @@ export const CAMPUS_BY_CODE: Record<CampusCode, CampusMeta> = Object.fromEntries
 export const DEFAULT_MAP_VIEW = {
   lat: 28.194,
   lng: 112.982,
-  zoom: 12,
+  zoom: 14,
 } as const;
 
 /**
