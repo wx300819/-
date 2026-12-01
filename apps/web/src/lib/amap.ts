@@ -67,7 +67,8 @@ export function getAmap(): AMapApi | null {
 
 /**
  * 加载高德 JS API（幂等：多个组件同时调用只会插一次 script）。
- * plugins 需要在这里声明，后续 new AMap.Xxx 才能用。
+ * 插件不在这里声明：见下面 script.src 处的注释，带 plugin= 参数会让底图不渲染。
+ * 需要插件时调用 loadAmapPlugins(['AMap.Geolocation'])。
  */
 export function loadAmap(): Promise<AMapApi> {
   if (window.AMap) return Promise.resolve(window.AMap);
