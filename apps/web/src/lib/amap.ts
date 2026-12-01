@@ -52,6 +52,11 @@ export function hasAmapKey(): boolean {
 }
 
 export function amapKeyHint(): string {
+  // 演示站是静态托管，没有 .env.local 可改，提示要指向「仓库 Secrets」而不是本地文件
+  if (import.meta.env.VITE_DEMO_MODE === '1') {
+    return '这个演示站没有配置高德 Key，所以用示意地图展示点位。'
+      + '想看到真实地图：在仓库 Settings → Secrets 里加 VITE_AMAP_KEY 与 VITE_AMAP_SECURITY_CODE，再重跑一次 Pages 工作流。';
+  }
   return '未配置高德地图 Key：在 apps/web/.env.local 里填写 VITE_AMAP_KEY（以及 VITE_AMAP_SECURITY_CODE）后重启 dev server。';
 }
 

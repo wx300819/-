@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CAT_STATUS_META, type CatMapPoint } from '@catmap/shared';
+import FallbackMap from './FallbackMap.vue';
 import {
   AmapUnavailableError,
   amapKeyHint,
@@ -155,13 +156,18 @@ defineExpose({ panTo, getAmap, getMap: () => map });
   <div class="map-canvas">
     <div ref="container" class="map-canvas__el" />
 
-    <div v-if="failure" class="map-fallback">
-      <p class="map-fallback__title">地图暂时不可用</p>
-      <p class="map-fallback__text">{{ failure }}</p>
-      <p class="map-fallback__text">
-        你仍然可以用「列表视图」浏览所有猫，地图上的点位信息不受影响。
-      </p>
-    </div>
+    <!-- 没有 Key / 脚本加载失败时，用示意图把点位画出来，筛选与点选照常可用 -->
+    <FallbackMap
+      v-if="failure"
+      :points="points"
+      :selected-id="selectedId"
+      @pick="emit('pick', $event)"
+      @map-click="emit('map-click')"
+    />
+
+    <p v-if="failure" class="map-canvas__note">
+      {{ failure }}
+    </p>
   </div>
 </template>
 
@@ -178,29 +184,18 @@ defineExpose({ panTo, getAmap, getMap: () => map });
   height: 100%;
 }
 
-.map-fallback {
+.map-canvas__note {
   position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  background: linear-gradient(160deg, #fdf6ec 0%, #f2ede4 100%);
-  text-align: left;
-}
-
-.map-fallback__title {
+  left: 8px;
+  right: 8px;
+  top: 8px;
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--c-text);
-}
-
-.map-fallback__text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--c-border);
   color: var(--c-text-2);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>
