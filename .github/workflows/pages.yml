@@ -34,13 +34,26 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # 可选：在仓库 Settings → Secrets and variables → Actions 里配
-      # VITE_AMAP_KEY / VITE_AMAP_SECURITY_CODE。
-      # 不配也能跑：地图会降级成提示面板，列表与详情页照常可用。
-      - run: pnpm build:demo
+      # 高德 Key 有两个来源，按「Secrets 优先、文件兜底」合并：
+      #   1) 仓库 Settings → Secrets and variables → Actions 里的 VITE_AMAP_KEY / VITE_AMAP_SECURITY_CODE
+      #   2) 仓库里提交的 apps/web/.env.demo（演示站用的就是这条）
+      #
+      # 注意：**不能**把 secret 直接写成 VITE_AMAP_KEY: ${{ secrets.X }}。
+      # 没配 secret 时它是空字符串，而 Vite 里进程环境变量优先于 .env 文件，
+      # 会把文件里的 Key 覆盖成空 —— 构建照样成功，线上却没有底图，非常难查。
+      # 所以这里用非 VITE_ 前缀的变量接住 secret，非空时才追加进 .env.demo。
+      - run: |
+          if [ -n "$AMAP_KEY" ]; then
+            echo "VITE_AMAP_KEY=$AMAP_KEY" >> apps/web/.env.demo
+            echo "VITE_AMAP_SECURITY_CODE=$AMAP_SECURITY_CODE" >> apps/web/.env.demo
+            echo "已用 Secrets 覆盖高德 Key"
+          else
+            echo "使用 apps/web/.env.demo 里的高德 Key（或没有 Key，届时地图降级为示意图）"
+          fi
+          pnpm build:demo
         env:
-          VITE_AMAP_KEY: ${{ secrets.VITE_AMAP_KEY }}
-          VITE_AMAP_SECURITY_CODE: ${{ secrets.VITE_AMAP_SECURITY_CODE }}
+          AMAP_KEY: ${{ secrets.VITE_AMAP_KEY }}
+          AMAP_SECURITY_CODE: ${{ secrets.VITE_AMAP_SECURITY_CODE }}
 
       - uses: actions/configure-pages@v5
 
