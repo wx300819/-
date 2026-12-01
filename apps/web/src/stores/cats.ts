@@ -215,7 +215,12 @@ export const useCatsStore = defineStore('cats', () => {
   async function locate(): Promise<void> {
     locating.value = true;
     try {
-      const amap = await import('@/lib/amap').then((m) => m.loadAmap());
+      // 定位插件按需加载：URL 里带 plugin= 会让底图不渲染，所以改走这里
+      const amap = await import('@/lib/amap').then(async (m) => {
+        const api = await m.loadAmap();
+        await m.loadAmapPlugins(['AMap.Geolocation']);
+        return api;
+      });
       const result = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
         const geo = new amap.Geolocation({
           enableHighAccuracy: true,

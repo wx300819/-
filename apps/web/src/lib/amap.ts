@@ -109,7 +109,10 @@ export function loadAmap(): Promise<AMapApi> {
     const script = document.createElement('script');
     script.id = SCRIPT_ID;
     script.async = true;
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.Geolocation`;
+    // 注意：不要把 plugin= 拼进这个 URL。
+    // 实测（Chrome + 高德 JS API 2.0）带上 plugin 参数后底图瓦片不再渲染，
+    // 只剩 logo 与比例尺一样空白的画布；改成加载完再按需 AMap.plugin() 拉插件就正常。
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`;
     script.addEventListener('error', onError);
     script.addEventListener('load', () => {
       window.clearTimeout(timeout);
@@ -129,9 +132,35 @@ export function loadAmap(): Promise<AMapApi> {
   return loading;
 }
 
+/**
+ * 按需加载插件（AMap.Geolocation / AMap.Scale 之类）。
+ *
+ * 为什么不把插件写进脚本 URL：实测带 `plugin=` 参数时底图瓦片不渲染（见上面的注释）。
+ * AMap.plugin 返回 Promise 形式的 API，高德 2.0 支持；这里统一包一层并给出超时，
+ * 失败时只让"定位/比例尺"降级，不影响地图本身。
+ */
+export function loadAmapPlugins(names: string[], timeoutMs = 8000): Promise<void> {
+  const api = window.AMap;
+  if (!api) return Promise.reject(new AmapUnavailableError('LOAD_FAILED', '地图尚未加载完成'));
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(
+      () => reject(new AmapUnavailableError('TIMEOUT', '地图插件加载超时')),
+      timeoutMs,
+    );
+    try {
+      api.plugin(names, () => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    } catch (err) {
+      window.clearTimeout(timer);
+      reject(err);
+    }
+  });
+}
+
 /** 从 AMap 的 Bounds 对象里取四个边界（高德给的是 LatLng 对象） */
-export function readBounds(amapBounds: any): MapBounds | null {
-  if (!amapBounds) return null;
+export function readBounds(amapBounds: any): MapBounds | null {  if (!amapBounds) return null;
   const northEast = amapBounds.getNorthEast?.();
   const southWest = amapBounds.getSouthWest?.();
   if (!northEast || !southWest) return null;

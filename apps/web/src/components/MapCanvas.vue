@@ -7,6 +7,7 @@ import {
   amapKeyHint,
   getAmap,
   loadAmap,
+  loadAmapPlugins,
   readBounds,
   type AMapApi,
   type MapBounds,
@@ -89,8 +90,6 @@ function initMap(api: AMapApi): void {
     resizeEnable: true,
     showLabel: true,
   });
-  map.addControl?.(new api.Scale());
-
   map.on('moveend', emitBounds);
   map.on('zoomend', emitBounds);
   map.on('click', () => emit('map-click'));
@@ -99,6 +98,16 @@ function initMap(api: AMapApi): void {
   renderMarkers();
   emit('ready');
   emitBounds();
+
+  // 比例尺只是装饰：插件没加载成功也不该让整张地图"失败"，
+  // 所以在地图就绪之后再异步拉插件，任何异常都吞掉。
+  void loadAmapPlugins(['AMap.Scale'])
+    .then(() => {
+      if (map && api.Scale) map.addControl(new api.Scale());
+    })
+    .catch(() => {
+      /* 没有比例尺不影响看地图 */
+    });
 }
 
 onMounted(async () => {

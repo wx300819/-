@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { DEFAULT_MAP_VIEW } from '@catmap/shared';
-import { AmapUnavailableError, hasAmapKey, loadAmap } from '../lib/amap';
+import {
+  AmapUnavailableError,
+  hasAmapKey,
+  loadAmap,
+  loadAmapPlugins,
+} from '../lib/amap';
 
 /**
  * 选点组件：在地图上点一下、或者点「用当前位置」，就能拿到经纬度。
@@ -53,9 +58,17 @@ function place(lat: number, lng: number, pan: boolean): void {
   statusText.value = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
-function locate(): void {
+async function locate(): Promise<void> {
   if (!map || !amap) return;
   locating.value = true;
+  try {
+    await loadAmapPlugins(['AMap.Geolocation']);
+  } catch {
+    locating.value = false;
+    statusText.value = '定位插件加载失败，请手动点选位置';
+    return;
+  }
+  if (!map || !amap) return;
   const geolocation = new amap.Geolocation({
     enableHighAccuracy: true,
     timeout: 10000,
